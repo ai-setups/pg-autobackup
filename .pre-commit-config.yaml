@@ -17,8 +17,9 @@ repos:
       - id: check-json
 
   - repo: https://github.com/1996fanrui/agent-guardrails
-    rev: 8de70858ad61a9d14527c0489eb154d785946efa
+    rev: 7a90b79f8f0f289ed8acec2b42a30a36d7e3750f
     hooks:
+      - id: lint-docker-rm-volumes
       - id: lint-file-line-count
         exclude: '(^|/)(generated|gen|genfiles|proto_gen|pb_gen|vendor|third_party)(/|$)|(^|/)(uv\.lock|poetry\.lock|Pipfile\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$'
       - id: lint-no-ignored-files

@@ -22,7 +22,7 @@ env=(-e POSTGRES_USER=app -e POSTGRES_PASSWORD=smoke -e PGBACKREST_REPO1_TYPE=po
 mounts=(-v "$data:/var/lib/postgresql/data" -v "$repo:/repo")
 
 cleanup() {
-    docker rm -f "$name" > /dev/null 2>&1 || true
+    docker rm -f -v "$name" > /dev/null 2>&1 || true
     docker volume rm -f "$data" "$repo" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -55,7 +55,7 @@ backups() {
 }
 
 restore() {
-    docker rm -f "$name" > /dev/null
+    docker rm -f -v "$name" > /dev/null
     docker volume rm "$data" > /dev/null
     docker run --rm "${env[@]}" "${mounts[@]}" --entrypoint pg-restore "$image" "$1"
     start
@@ -109,7 +109,7 @@ expect after,before
 # Last, because a point-in-time restore starts a new timeline that later restores follow.
 # Recovery pauses at the target, which holds the server read-only and in recovery: the
 # scheduler must leave it alone until recovery ends, then archive again.
-docker rm -f "$name" > /dev/null
+docker rm -f -v "$name" > /dev/null
 docker volume rm "$data" > /dev/null
 docker run --rm "${env[@]}" "${mounts[@]}" --entrypoint pg-restore "$image" "$target"
 docker run -d --name "$name" "${env[@]}" "${mounts[@]}" "$image" postgres -c archive_mode=on \
@@ -124,11 +124,11 @@ psql "SELECT pg_wal_replay_resume()" > /dev/null
 wait_until "docker exec $name gosu postgres pgbackrest --stanza=main check"
 expect before
 
-docker rm -f "$name" > /dev/null
+docker rm -f -v "$name" > /dev/null
 start -e PG_ARCHIVE_TIMEOUT=120
 expect_archive_timeout 2min
 
-docker rm -f "$name" > /dev/null
+docker rm -f -v "$name" > /dev/null
 docker run -d --name "$name" "${env[@]}" -e PG_ARCHIVE_TIMEOUT=invalid "${mounts[@]}" "$image" > /dev/null
 wait_until "[ \"\$(docker inspect -f '{{.State.Running}}' $name)\" = false ]"
 if ! docker logs "$name" 2>&1 | grep -q 'invalid value for parameter "archive_timeout"'; then
@@ -137,7 +137,7 @@ if ! docker logs "$name" 2>&1 | grep -q 'invalid value for parameter "archive_ti
 fi
 
 # A freshly initialised instance must not take over another instance's repository.
-docker rm -f "$name" > /dev/null
+docker rm -f -v "$name" > /dev/null
 docker volume rm "$data" > /dev/null
 docker run -d --name "$name" "${env[@]}" "${mounts[@]}" "$image" > /dev/null
 wait_until "[ \"\$(docker inspect -f '{{.State.Running}}' $name)\" = false ]"
