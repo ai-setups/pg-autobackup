@@ -9,7 +9,10 @@
 # Usage: started by backup-entrypoint.sh.
 
 set -e
-trap 'kill -TERM 1' EXIT
+# tini forwards the signal to the postmaster. SIGINT is a fast shutdown, which disconnects
+# the clients; the smart shutdown of SIGTERM would wait for every connected client, so a
+# connection pool would keep the container running while it refuses new connections.
+trap 'kill -INT 1' EXIT
 
 user=${POSTGRES_USER:-postgres}
 # Only the real server listens on TCP; the temporary server the official entry point
