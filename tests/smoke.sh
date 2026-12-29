@@ -3,8 +3,8 @@
 # repository: initial full backup, the full backup after start, WAL archiving, the archive
 # timeout (default, PG_ARCHIVE_TIMEOUT, invalid value), refusing to restore into a used
 # volume, restore to the end of the archive (every row is back), point-in-time restore (a
-# row written after the target is gone) and refusing to start a new instance on an
-# existing repository.
+# row written after the target is gone), refusing to start a new instance on an existing
+# repository, and stopping after a failed start-up step while a client stays connected.
 #
 # Usage: bash tests/smoke.sh
 
@@ -140,6 +140,18 @@ fi
 docker rm -f -v "$name" > /dev/null
 docker volume rm "$data" > /dev/null
 docker run -d --name "$name" "${env[@]}" "${mounts[@]}" "$image" > /dev/null
+wait_until "[ \"\$(docker inspect -f '{{.State.Running}}' $name)\" = false ]"
+
+# The failing start-up step must stop the container even while a client stays connected.
+# The same instance starts again as a standby, so the scheduler waits in recovery until the
+# client is connected, and fails on the repository only after the promotion.
+docker rm -f -v "$name" > /dev/null
+docker run --rm -v "$data:/var/lib/postgresql/data" --entrypoint gosu "$image" postgres touch /var/lib/postgresql/data/standby.signal
+docker run -d --name "$name" "${env[@]}" "${mounts[@]}" "$image" > /dev/null
+wait_until "[ \"\$(docker exec $name psql -U app -d app -tAc 'SELECT pg_is_in_recovery()')\" = t ]"
+docker exec -d "$name" psql -U app -d app -c "SELECT pg_sleep(600)"
+wait_until "[ \"\$(psql \"SELECT count(*) FROM pg_stat_activity WHERE query = 'SELECT pg_sleep(600)'\")\" = 1 ]"
+psql "SELECT pg_promote()" > /dev/null
 wait_until "[ \"\$(docker inspect -f '{{.State.Running}}' $name)\" = false ]"
 
 echo "smoke test passed"
